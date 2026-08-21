@@ -1,3 +1,4 @@
+import argparse
 import os
 import re
 import queue
@@ -40,7 +41,7 @@ def ffmpeg_path():
 
 
 class ConverterApp(ctk.CTk):
-    def __init__(self):
+    def __init__(self, file_path=None, to_format=None):
         super().__init__()
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
@@ -56,8 +57,17 @@ class ConverterApp(ctk.CTk):
         self.extension_buttons = {}
         self.busy = False
         self.progress_queue = queue.Queue()
+        self.quick = bool(to_format)
 
-        self._build_home()
+        if self.quick and file_path and os.path.exists(file_path):
+            self.input_path = file_path
+            if to_format in FORMATS:
+                self.selected_format = to_format
+            self._start()
+        else:
+            self._build_home()
+            if file_path and os.path.exists(file_path):
+                self._set_file(file_path)
 
         self.after(100, self._poll_progress)
 
@@ -141,13 +151,7 @@ class ConverterApp(ctk.CTk):
         self.selected_format = fmt
         self._highlight_format()
 
-    def _choose_file(self):
-        path = filedialog.askopenfilename(
-            title="Выберите файл",
-            filetypes=(("Видео", "*.mpg *.mpeg *.mp4 *.avi *.mov *.mkv *.wmv *.flv *.webm *.m4v"),
-                       ("Все файлы", "*.*")))
-        if not path:
-            return
+    def _set_file(self, path):
         self.input_path = path
         name = os.path.basename(path)
         ext = os.path.splitext(name)[1].lstrip(".").upper() or "FILE"
@@ -164,6 +168,15 @@ class ConverterApp(ctk.CTk):
             match = [k for k, v in FORMATS.items() if v[0] == "." + input_ext.lower()]
             if match and match[0] != self.selected_format:
                 self._select_format(match[0])
+
+    def _choose_file(self):
+        path = filedialog.askopenfilename(
+            title="Выберите файл",
+            filetypes=(("Видео", "*.mpg *.mpeg *.mp4 *.avi *.mov *.mkv *.wmv *.flv *.webm *.m4v"),
+                       ("Все файлы", "*.*")))
+        if not path:
+            return
+        self._set_file(path)
 
     # ---------- экран конвертации ----------
     def _build_progress(self, input_name, fmt_name):
@@ -314,11 +327,18 @@ class ConverterApp(ctk.CTk):
             ctk.CTkLabel(card, text=f"Оригинал «{os.path.basename(self.input_path)}» не тронут",
                          font=ctk.CTkFont(size=11), text_color=TEXT_DIM).pack(pady=(0, 12))
 
-        btn_text = "Конвертировать ещё" if not error_text else "Попробовать снова"
-        ctk.CTkButton(self, text=btn_text, height=48, corner_radius=4,
-                      font=ctk.CTkFont(size=15, weight="bold"),
-                      fg_color=ACCENT, hover_color=ACCENT_HOVER, command=self._build_home).pack(
-            fill="x", padx=28, pady=(0, 10))
+        if self.quick:
+            btn_text = "Закрыть" if not error_text else "Закрыть"
+            ctk.CTkButton(self, text=btn_text, height=48, corner_radius=4,
+                          font=ctk.CTkFont(size=15, weight="bold"),
+                          fg_color=ACCENT, hover_color=ACCENT_HOVER, command=self.destroy).pack(
+                fill="x", padx=28, pady=(0, 10))
+        else:
+            btn_text = "Конвертировать ещё" if not error_text else "Попробовать снова"
+            ctk.CTkButton(self, text=btn_text, height=48, corner_radius=4,
+                          font=ctk.CTkFont(size=15, weight="bold"),
+                          fg_color=ACCENT, hover_color=ACCENT_HOVER, command=self._build_home).pack(
+                fill="x", padx=28, pady=(0, 10))
 
     def _open_file(self, path):
         try:
@@ -328,5 +348,14 @@ class ConverterApp(ctk.CTk):
 
 
 if __name__ == "__main__":
-    app = ConverterApp()
+    parser = argparse.ArgumentParser(description="Конвертер видео")
+    parser.add_argument("file", nargs="?", default=None, help="файл для конвертации")
+    parser.add_argument("--to", dest="to", default=None,
+                        choices=list(FORMATS.keys()) + [f.lower() for f in FORMATS],
+                        metavar="FORMAT",
+                        help="быстрый режим: MP4/AVI/MOV/MKV")
+    args = parser.parse_args()
+
+    to_format = args.to.upper() if args.to else None
+    app = ConverterApp(file_path=args.file, to_format=to_format)
     app.mainloop()
